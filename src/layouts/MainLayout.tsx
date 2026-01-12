@@ -12,6 +12,7 @@ const MainLayout = () => {
           <Link className="hover:text-blue-500 transition" to="/">Home</Link>
           <Link className="hover:text-blue-500 transition" to="/projects">Projects</Link>
           <Link className="hover:text-blue-500 transition" to="/contact">Contact</Link>
+          <Link className="hover:text-blue-500 transition" to="/catalog">Catalog</Link>
         </div>
 
         <button
