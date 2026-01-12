@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import ProductCard from "../components/ProductCard";
 import { products } from "../data/products";
 
 const Catalog = () => {
@@ -11,7 +11,9 @@ const Catalog = () => {
 
   return (
     <section>
-      <h1 className="text-3xl font-bold mb-6">Product Catalog</h1>
+      <h1 className="text-3xl font-bold mb-6">
+        Product Catalog
+      </h1>
 
       {/* Search */}
       <input
@@ -27,27 +29,21 @@ const Catalog = () => {
         "
       />
 
-      {/* Product Grid */}
+      {/* Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
         {filteredProducts.length === 0 && (
-          <p className="opacity-70">No products found.</p>
+          <p className="opacity-70">
+            No products found.
+          </p>
         )}
 
         {filteredProducts.map(product => (
-          <Link
+          <ProductCard
             key={product.id}
-            to={`/product/${product.id}`}
-            className="
-              block p-6 rounded-xl
-              bg-white dark:bg-gray-800
-              shadow hover:shadow-lg
-              hover:-translate-y-1
-              transition
-            "
-          >
-            <h2 className="text-xl font-semibold">{product.name}</h2>
-            <p className="opacity-80">฿{product.price.toLocaleString()}</p>
-          </Link>
+            id={product.id}
+            name={product.name}
+            price={product.price}
+          />
         ))}
       </div>
     </section>
