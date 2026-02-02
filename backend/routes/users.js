@@ -1,56 +1,36 @@
 import express from 'express';
-import User from '../models/User.js';
+import { register, updateUser, login, logout } from '../controllers/authController.js';
+import { protect, restrictTo ,loginLimiter} from '../middleware/authMiddleware.js';
+
 
 const router = express.Router();
 
-// POST /api/users
-router.post('/', async (req, res) => {
-  try {
-    const user = new User({
-      username: req.body.username,
-      email: req.body.email
-    });
+router.post('/register', register);
+router.put('/update/:id', updateUser);
+router.get('/login', loginLimiter, login);
+router.get('/logout', logout);
 
-    const savedUser = await user.save();
-    res.status(201).json(savedUser);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
+router.get('/me', protect, (req, res) => {
+  res.status(200).json({
+    status: 'success',
+    data: { user: req.user }
+  });
 });
 
-// GET /api/users (เฉพาะที่ยังไม่ถูกลบ)
-router.get('/', async (req, res) => {
-  try {
-    const users = await User.find({ isDeleted: false });
-    res.json(users);
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
+router.get('/admin-dashboard', 
+  protect, 
+  restrictTo('admin'), 
+  (req, res) => {
+    res.status(200).json({ message: 'Welcome to admin panel' });
   }
-});
+);
 
-// DELETE /api/users/:id (Soft Delete)
-router.delete('/:id', async (req, res) => {
-  try {
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
-      {
-        isDeleted: true,
-        deletedAt: new Date()
-      },
-      { new: true }
-    );
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    res.json({
-      message: 'User soft deleted successfully',
-      user
-    });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
+router.get('/editor-dashboard', 
+  protect, 
+  restrictTo('editor'), 
+  (req, res) => {
+    res.status(200).json({ message: 'Welcome to editor panel' });
   }
-});
+);
 
 export default router;
