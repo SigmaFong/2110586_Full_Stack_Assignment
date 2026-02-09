@@ -1,0 +1,29 @@
+{
+  "formTitle": "User Configuration",
+  "fields": [
+    { "name": "username", "type": "text", "label": "Username", "rules": { "required": true, "min": 5 } },
+    { 
+      "name": "role", 
+      "type": "select", 
+      "label": "User Role", 
+      "options": ["guest", "admin"], 
+      "rules": { "required": true } 
+    },
+    {
+      "name": "admin_code",
+      "type": "text",
+      "label": "Admin Secret Code",
+      "show_if": { "field": "role", "value": "admin" },
+      "rules": { "required": true }
+    },
+    {
+      "name": "address",
+      "type": "group",
+      "label": "Shipping Address",
+      "fields": [
+        { "name": "city", "type": "text", "label": "City", "rules": { "required": true } },
+        { "name": "zip", "type": "text", "label": "Zip Code", "rules": { "min": 5 } }
+      ]
+    }
+  ]
+}
