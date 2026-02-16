@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+import NetInfo from '@react-native-community/netinfo';
 
 // --- Reusable Component สำหรับหน้า Currency ---
 const CurrencyCard = ({ label, value, symbol }: any) => (
@@ -19,24 +20,27 @@ const CurrencyCard = ({ label, value, symbol }: any) => (
 );
 
 const CACHE_KEY = '@dashboard_cache';
+const TODO_STORAGE_KEY = '@todo_queue';
 
 export default function App() {
 
-  const [borderColor, setBorderColor] = useState('#3b82f6');
-
-  const [activeTab, setActiveTab] = useState<'profile' | 'currency' | 'books' | 'dashboard'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'profile' | 'currency' | 'books' | 'dashboard' | 'todo'>('dashboard');
   const [selectedBook, setSelectedBook] = useState<any>(null); // สำหรับทำหน้า Detail แบบ Simple
 
-  // --- States สำหรับ Book App (C3) ---
+  const [borderColor, setBorderColor] = useState('#3b82f6');
+
   const [books, setBooks] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
 
-  // Dashboard States
   const [cryptoData, setCryptoData] = useState<any>(null);
   const [weatherData, setWeatherData] = useState<any>(null);
   const [isOffline, setIsOffline] = useState(false);
   const [errors, setErrors] = useState<{ crypto?: string; weather?: string }>({});
+
+  const [task, setTask] = useState('');
+  const [todos, setTodos] = useState<any[]>([]);
+  const [isConnected, setIsConnected] = useState<boolean | null>(true);
 
   // --- C1: Fetch Initial Data (Home Screen) ---
   useEffect(() => {
@@ -52,9 +56,19 @@ export default function App() {
         setLoading(false);
       }
     };
+
+    const unsubscribe = NetInfo.addEventListener(state => {
+      setIsConnected(state.isConnected);
+      if (state.isConnected) {
+        syncData(todos); // C3: Auto-sync เมื่อเน็ตกลับมา
+      }
+    });
+
+    loadLocalData();
     fetchBooks();
     fetchData();
-  }, []);
+    return () => unsubscribe();
+  }, [isConnected]);
 
   // --- C3: State Synchronization Logic ---
   const toggleFavorite = (bookKey: string) => {
@@ -158,10 +172,68 @@ export default function App() {
     }
   };
 
+  const loadLocalData = async () => {
+    const data = await AsyncStorage.getItem(TODO_STORAGE_KEY);
+    if (data) setTodos(JSON.parse(data));
+  };
+
+  // --- C1: Offline Insertion & Unique ID ---
+  const addTask = async () => {
+    if (!task.trim()) return;
+
+    const newTodo = {
+      id: Date.now().toString(), // Unique ID
+      title: task,
+      status: 'Pending', // เริ่มต้นเป็น Pending เสมอ
+    };
+
+    const updatedTodos = [...todos, newTodo];
+    setTodos(updatedTodos);
+    setTask('');
+    
+    // บันทึกลงเครื่องทันที (C1)
+    await AsyncStorage.setItem(TODO_STORAGE_KEY, JSON.stringify(updatedTodos));
+
+    // ถ้ามีเน็ตให้ลอง Sync ทันที
+    if (isConnected) syncData(updatedTodos);
+  };
+
+  // --- C3 & C4: Auto-Sync Engine & Prevention of Duplicates ---
+  const syncData = async (currentTodos: any[]) => {
+    const pendingItems = currentTodos.filter(item => item.status === 'Pending');
+    if (pendingItems.length === 0) return;
+
+    const updatedTodos = [...currentTodos];
+
+    for (let item of pendingItems) {
+      try {
+        // จำลองการเรียก API (Mock API Call)
+        console.log(`Syncing: ${item.title}`);
+        await new Promise(resolve => setTimeout(resolve, 1000)); 
+
+        // C4: เมื่อ Success อัปเดตสถานะเป็น Synced ในเมมโมรี่และ Storage
+        const index = updatedTodos.findIndex(t => t.id === item.id);
+        if (index !== -1) {
+          updatedTodos[index].status = 'Synced';
+        }
+      } catch (error) {
+        console.log("Sync failed for", item.title);
+      }
+    }
+
+    setTodos(updatedTodos);
+    await AsyncStorage.setItem(TODO_STORAGE_KEY, JSON.stringify(updatedTodos));
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
+      <View style={[styles.statusBanner, { backgroundColor: isConnected ? '#10b981' : '#ef4444' }]}>
+        <Text style={styles.statusText}>
+          {isConnected ? '● Online' : '○ Offline - Changes will be queued'}
+        </Text>
+      </View>
       <View style={styles.tabHeader}>
-        {['profile', 'currency', 'books', 'dashboard'].map((tab: any) => (
+        {['profile', 'currency', 'books', 'dashboard', 'todo'].map((tab: any) => (
           <Pressable 
             key={tab}
             onPress={() => setActiveTab(tab)}
@@ -260,6 +332,37 @@ export default function App() {
             <CurrencyCard label="Euro" value={conversions.eur} symbol="€" />
           </ScrollView>
         </KeyboardAvoidingView>
+      ) : activeTab === 'todo' ? (
+        <View style={styles.container}>
+          <Text style={styles.title}>Persistent To-Do</Text>
+          
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={styles.input}
+              placeholder="What needs to be done?"
+              value={task}
+              onChangeText={setTask}
+            />
+            <Pressable style={styles.addButton} onPress={addTask}>
+              <Text style={styles.addButtonText}>Add</Text>
+            </Pressable>
+          </View>
+
+          <FlatList
+            data={todos}
+            keyExtractor={item => item.id}
+            renderItem={({ item }) => (
+              <View style={styles.todoItem}>
+                <Text style={styles.todoTitle}>{item.title}</Text>
+                <View style={[styles.badge, { backgroundColor: item.status === 'Synced' ? '#d1fae5' : '#fee2e2' }]}>
+                  <Text style={[styles.badgeText, { color: item.status === 'Synced' ? '#065f46' : '#991b1b' }]}>
+                    {item.status}
+                  </Text>
+                </View>
+              </View>
+            )}
+          />
+        </View>
       ) : (
         /* โค้ดส่วน Profile เดิม */
         <View style={styles.centeredContent}>
@@ -386,4 +489,19 @@ const styles = StyleSheet.create({
   cardHeader: { color: '#fff', fontSize: 14, fontWeight: 'bold', marginBottom: 10, uppercase: true },
   dataText: { color: '#fff', fontSize: 20, fontWeight: 'bold', marginBottom: 5 },
   errorText: { color: '#ef4444', fontWeight: 'bold', italic: true },
+
+  statusBanner: { padding: 8, alignItems: 'center' },
+  statusText: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
+  inputContainer: { flexDirection: 'row', marginBottom: 20 },
+  input: { flex: 1, backgroundColor: '#fff', padding: 12, borderRadius: 10, marginRight: 10 },
+  addButton: { backgroundColor: '#3b82f6', padding: 12, borderRadius: 10, justifyContent: 'center' },
+  addButtonText: { color: '#fff', fontWeight: 'bold' },
+  todoItem: { 
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.1)', padding: 15, borderRadius: 12, marginBottom: 10 
+  },
+  todoTitle: { color: '#fff', fontSize: 16 },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  badgeText: { fontSize: 10, fontWeight: 'bold' },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' }
 });
